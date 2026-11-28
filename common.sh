@@ -1,0 +1,435 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+SALTWORKS_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+PROJECTS_ROOT="${SALTWORKS_PROJECTS_ROOT:-$(dirname "$SALTWORKS_ROOT")}"
+SAS1_ROOT="${SAS1_ROOT:-$PROJECTS_ROOT/SaltAndSanctuary}"
+SAS2_ROOT="${SAS2_ROOT:-$PROJECTS_ROOT/SaltAndSacrifice}"
+BEPINEX_ROOT="${BEPINEX_ROOT:-$SAS2_ROOT/SaltedBepInEx}"
+DIST_DIR="${DIST_DIR:-$SALTWORKS_ROOT/dist}"
+BUILD_DIR="${BUILD_DIR:-$SALTWORKS_ROOT/build}"
+
+TOOL_SAVE_REPO="xamionex/sas-save-editor"
+TOOL_RESALTER_REPO="xamionex/sas-resalinated"
+
+TOOL_LAST_TAG=""
+TOOL_LAST_BIN=""
+TOOL_SAVE_TAG=""
+TOOL_SAVE_BIN=""
+TOOL_RESALTER_TAG=""
+TOOL_RESALTER_BIN=""
+
+STABLE=0
+OUTPUT=""
+
+log() {
+    printf '%s\n' "$*"
+}
+
+die() {
+    printf 'error: %s\n' "$*" >&2
+    exit 1
+}
+
+need_command() {
+    command -v "$1" >/dev/null 2>&1 || die "missing command: $1"
+}
+
+parse_package_args() {
+    STABLE=0
+    OUTPUT=""
+
+    while [ "$#" -gt 0 ]; do
+        case "$1" in
+            --stable)
+                STABLE=1
+                ;;
+            --*)
+                die "unknown option: $1"
+                ;;
+            *)
+                [ -z "$OUTPUT" ] || die "too many arguments"
+                OUTPUT=$1
+                ;;
+        esac
+        shift
+    done
+}
+
+xml_value() {
+    local file=$1 tag=$2
+    sed -n "s:.*<$tag>\\([^<]*\\)</$tag>.*:\\1:p" "$file" | head -n 1
+}
+
+default_output() {
+    printf '%s/%s.zip\n' "$DIST_DIR" "$1"
+}
+
+build_project() {
+    local name=$1 proj=$2
+    shift 2
+    local log_file="$BUILD_DIR/logs/$name.log"
+    mkdir -p "$(dirname "$log_file")"
+
+    log "  build $name"
+    if ! dotnet build "$proj" -c Release -v q --nologo "$@" >"$log_file" 2>&1; then
+        tail -n 40 "$log_file" >&2
+        die "build failed: $name"
+    fi
+}
+
+latest_release_tag() {
+    local repo=$1
+    local dir="$BUILD_DIR/tools/$repo"
+    local json tmp url tag
+
+    if [ "$STABLE" = "1" ]; then
+        json="$dir/stable.json"
+        url="https://api.github.com/repos/$repo/releases/latest"
+    else
+        json="$dir/latest.json"
+        url="https://api.github.com/repos/$repo/releases?per_page=1"
+    fi
+    tmp="$json.tmp"
+
+    mkdir -p "$dir"
+    if curl -fsSL --retry 3 --connect-timeout 15 "$url" -o "$tmp"; then
+        mv "$tmp" "$json"
+    else
+        rm -f "$tmp"
+        if [ -s "$json" ]; then
+            printf 'warning: using cached release metadata for %s\n' "$repo" >&2
+        else
+            die "cannot fetch the latest release for $repo"
+        fi
+    fi
+
+    tag="$(sed -n 's/.*"tag_name": *"\([^"]*\)".*/\1/p' "$json" | head -n 1)"
+    [ -n "$tag" ] || die "cannot read the latest release tag for $repo"
+    printf '%s\n' "$tag"
+}
+
+asset_exists() {
+    curl -fsIL --retry 2 --connect-timeout 10 "$1" >/dev/null 2>&1
+}
+
+pick_tool_asset() {
+    local repo=$1 tag=$2 tool=$3 platform=$4 edition=$5
+    local candidate
+    local -a candidates=(
+        "${edition}-${tool}-${platform}.zip"
+        "sas-${tool}-${platform}.zip"
+    )
+
+    case "$edition" in
+        sas1) candidates+=("sas2-${tool}-${platform}.zip") ;;
+        sas2) candidates+=("sas1-${tool}-${platform}.zip") ;;
+    esac
+
+    for candidate in "${candidates[@]}"; do
+        if asset_exists "https://github.com/$repo/releases/download/$tag/$candidate"; then
+            printf '%s\n' "$candidate"
+            return 0
+        fi
+    done
+
+    return 1
+}
+
+download_tool_asset() {
+    local repo=$1 tag=$2 asset=$3 platform=$4 dest=$5
+    local bin_base="${asset%-${platform}.zip}"
+    local cache_dir="$BUILD_DIR/tools/$repo/$tag"
+    local cache="$cache_dir/$asset"
+    local url="https://github.com/$repo/releases/download/$tag/$asset"
+    local bin
+
+    mkdir -p "$cache_dir"
+    if [ ! -s "$cache" ]; then
+        log "  download $asset"
+        if ! curl -fsSL --retry 3 --connect-timeout 15 "$url" -o "$cache.tmp"; then
+            rm -f "$cache.tmp"
+            die "failed to download $repo $asset"
+        fi
+        mv "$cache.tmp" "$cache"
+    fi
+
+    unzip -tq "$cache" >/dev/null 2>&1 || die "invalid archive: $repo $asset"
+
+    mkdir -p "$dest"
+    unzip -qo "$cache" -d "$dest"
+
+    if [ "$platform" = "linux" ]; then
+        bin="$(find "$dest" -maxdepth 2 -type f -name "$bin_base" -print -quit)"
+        [ -n "$bin" ] || die "missing $bin_base in $asset"
+        chmod +x "$bin"
+    else
+        bin="$(find "$dest" -maxdepth 2 -type f -name "${bin_base}.exe" -print -quit)"
+        [ -n "$bin" ] || die "missing ${bin_base}.exe in $asset"
+    fi
+}
+
+stage_tool() {
+    local repo=$1 tool=$2 edition=$3 tool_dir=$4 stage=$5
+    local tag asset platform dest bin_base
+
+    tag="$(latest_release_tag "$repo")"
+    for platform in linux windows; do
+        if ! asset="$(pick_tool_asset "$repo" "$tag" "$tool" "$platform" "$edition")"; then
+            die "release $tag for $repo has no $platform asset for $edition"
+        fi
+        bin_base="${asset%-${platform}.zip}"
+        dest="$stage/Tools/$tool_dir/$platform"
+        download_tool_asset "$repo" "$tag" "$asset" "$platform" "$dest"
+    done
+
+    TOOL_LAST_TAG="$tag"
+    TOOL_LAST_BIN="$bin_base"
+}
+
+write_tools_readme() {
+    local stage=$1 platform=${2:-}
+    local -a lines=()
+
+    lines+=("Bundled tools")
+    lines+=("")
+    lines+=("Save editor ($TOOL_SAVE_REPO $TOOL_SAVE_TAG):")
+    if [ -z "$platform" ] || [ "$platform" = "linux" ]; then
+        lines+=("  Linux:   Tools/SaveEditor/linux/$TOOL_SAVE_BIN")
+    fi
+    if [ -z "$platform" ] || [ "$platform" = "windows" ]; then
+        lines+=("  Windows: Tools/SaveEditor/windows/$TOOL_SAVE_BIN.exe")
+    fi
+    lines+=("")
+    lines+=("Resalinated ($TOOL_RESALTER_REPO $TOOL_RESALTER_TAG):")
+    if [ -z "$platform" ] || [ "$platform" = "linux" ]; then
+        lines+=("  Linux:   Tools/Resalinated/linux/$TOOL_RESALTER_BIN")
+    fi
+    if [ -z "$platform" ] || [ "$platform" = "windows" ]; then
+        lines+=("  Windows: Tools/Resalinated/windows/$TOOL_RESALTER_BIN.exe")
+    fi
+    lines+=("")
+    lines+=("Both tools can open saves for either game. The edition only decides which game")
+    lines+=("opens first. If the release did not provide the matching edition, the bundled")
+    lines+=("binary starts on the other game; use the game folder picker to switch.")
+    lines+=("")
+    lines+=("Their config is stored in the user config folder, not here.")
+
+    printf '%s\n' "${lines[@]}" >"$stage/Tools/README.txt"
+}
+
+stage_tools() {
+    local edition=$1 stage=$2
+    local save_tag save_bin resalter_tag resalter_bin
+
+    mkdir -p "$stage/Tools"
+
+    stage_tool "$TOOL_SAVE_REPO" "save-editor" "$edition" "SaveEditor" "$stage"
+    save_tag="$TOOL_LAST_TAG"
+    save_bin="$TOOL_LAST_BIN"
+
+    stage_tool "$TOOL_RESALTER_REPO" "resalinated" "$edition" "Resalinated" "$stage"
+    resalter_tag="$TOOL_LAST_TAG"
+    resalter_bin="$TOOL_LAST_BIN"
+
+    TOOL_SAVE_TAG="$save_tag"
+    TOOL_SAVE_BIN="$save_bin"
+    TOOL_RESALTER_TAG="$resalter_tag"
+    TOOL_RESALTER_BIN="$resalter_bin"
+
+    write_tools_readme "$stage" ""
+}
+
+stage_bepinex() {
+    local stage=$1 entrypoint=$2 include_run_script=$3
+    local launcher_proj="$BEPINEX_ROOT/Runtimes/NET/BepInEx.NET.Framework.Launcher/BepInEx.NET.Framework.Launcher.csproj"
+    local out_dir="$BEPINEX_ROOT/bin/NET.Framework/net40"
+
+    [ -f "$launcher_proj" ] || die "missing BepInEx launcher project: $launcher_proj"
+
+    build_project "SaltedBepInEx" "$launcher_proj" -f net40 -p:SolutionDir="$BEPINEX_ROOT/"
+
+    [ -f "$out_dir/BepInEx.NET.Framework.Launcher.exe" ] || die "missing launcher build output"
+
+    mkdir -p "$stage/BepInEx/core" "$stage/BepInEx/config"
+    cp "$out_dir/BepInEx.NET.Framework.Launcher.exe" "$stage/"
+    [ -f "$out_dir/BepInEx.NET.Framework.Launcher.exe.config" ] &&
+        cp "$out_dir/BepInEx.NET.Framework.Launcher.exe.config" "$stage/"
+
+    find "$out_dir" -maxdepth 1 -type f -name '*.dll' -exec cp {} "$stage/BepInEx/core/" \;
+
+    cat >"$stage/BepInEx/config/BepInEx.cfg" <<EOF
+[Preloader.Entrypoint]
+
+## The local filename of the .NET executable to target.
+# Setting type: String
+# Default value:
+Assembly = $entrypoint
+EOF
+
+    if [ "$include_run_script" = true ]; then
+        cp "$BEPINEX_ROOT/run_bepinex.sh" "$stage/run_bepinex.sh"
+        chmod +x "$stage/run_bepinex.sh"
+    fi
+}
+
+stage_mod() {
+    local name=$1 dir=$2 proj=$3 stage=$4
+    local plugin_dir="$dir/$name/plugins"
+    local assembly dest
+
+    [ -d "$plugin_dir" ] || die "missing plugin output for $name: $plugin_dir"
+
+    assembly="$(xml_value "$proj" AssemblyName)"
+    [ -n "$assembly" ] || assembly="$name"
+
+    [ -f "$plugin_dir/$assembly.dll" ] || die "missing $assembly.dll for $name"
+
+    dest="$stage/BepInEx/plugins/$name"
+    mkdir -p "$dest"
+    cp "$plugin_dir/$assembly.dll" "$dest/"
+
+    case "$name" in
+        *Explorer)
+            [ -f "$plugin_dir/Mono.CSharp.dll" ] && cp "$plugin_dir/Mono.CSharp.dll" "$dest/"
+            ;;
+    esac
+}
+
+write_package_info() {
+    local stage=$1 archive_name=$2 entrypoint=$3 platform=${4:-}
+    shift 4
+    local -a names=("$@")
+    local bep_version bep_commit title
+
+    case "$platform" in
+        linux) title="$archive_name Linux" ;;
+        windows) title="$archive_name Windows" ;;
+        *) title="$archive_name" ;;
+    esac
+
+    bep_version="$(xml_value "$BEPINEX_ROOT/Directory.Build.props" VersionPrefix)"
+    bep_commit="$(git -C "$BEPINEX_ROOT" rev-parse --short HEAD 2>/dev/null || true)"
+
+    {
+        echo "$title"
+        echo "Built: $(date -Iseconds)"
+        echo "Entrypoint: $entrypoint"
+        printf 'BepInEx: %s' "${bep_version:-unknown}"
+        [ -n "$bep_commit" ] && printf ' (%s)' "$bep_commit"
+        echo
+        echo
+        echo "Mods:"
+        for name in "${names[@]}"; do
+            printf '  %s\n' "$name"
+        done
+        echo
+        echo "Tools:"
+        printf '  Save editor: %s (%s)\n' "$TOOL_SAVE_TAG" "$TOOL_SAVE_BIN"
+        printf '  Resalinated: %s (%s)\n' "$TOOL_RESALTER_TAG" "$TOOL_RESALTER_BIN"
+        if [ -z "$platform" ] || [ "$platform" = "linux" ]; then
+            echo "  Linux:   Tools/SaveEditor/linux/$TOOL_SAVE_BIN"
+            echo "           Tools/Resalinated/linux/$TOOL_RESALTER_BIN"
+        fi
+        if [ -z "$platform" ] || [ "$platform" = "windows" ]; then
+            echo "  Windows: Tools/SaveEditor/windows/$TOOL_SAVE_BIN.exe"
+            echo "           Tools/Resalinated/windows/$TOOL_RESALTER_BIN.exe"
+        fi
+        echo
+        echo "Install: extract this archive into the game folder."
+        if [ -f "$stage/run_bepinex.sh" ]; then
+            echo "Launch: ./run_bepinex.sh"
+            echo "Linux: uses the Mono runtime embedded in the game's Salt executable."
+            echo "System Mono is not required. Set BEPINEX_FORCE_MONO=1 to force it."
+        else
+            echo "Launch: start the game normally."
+        fi
+    } >"$stage/PACKAGE.txt"
+}
+
+zip_stage() {
+    local stage=$1 output=$2
+    rm -f "$output"
+    (cd "$stage" && zip -qr "$output" .)
+}
+
+package_game() {
+    local archive_name=$1
+    local prefix=$2
+    local root=$3
+    local entrypoint=$4
+    local include_run_script=$5
+    local tool_edition=$6
+    local output=${7:-}
+    local stage="$BUILD_DIR/stage"
+    local -a mod_names=()
+
+    need_command dotnet
+    need_command zip
+    need_command curl
+    need_command unzip
+
+    [ -d "$root" ] || die "missing game project root: $root"
+    [ -d "$BEPINEX_ROOT" ] || die "missing BepInEx repo: $BEPINEX_ROOT"
+
+    if [ -z "$output" ]; then
+        output="$(default_output "$archive_name")"
+    else
+        case "$output" in
+            /*) ;;
+            *) output="$SALTWORKS_ROOT/$output" ;;
+        esac
+    fi
+
+    mkdir -p "$(dirname "$output")" "$BUILD_DIR/logs"
+    rm -rf "$stage"
+    mkdir -p "$stage/BepInEx/plugins"
+
+    log "Packaging $archive_name"
+    stage_bepinex "$stage" "$entrypoint" "$include_run_script"
+    stage_tools "$tool_edition" "$stage"
+
+    local dir name proj
+    for dir in "$root"/"$prefix"*/; do
+        [ -d "$dir" ] || continue
+        name="$(basename "$dir")"
+        proj="$(find "$dir" -maxdepth 2 -name "$name.csproj" -print -quit)"
+        [ -n "$proj" ] || continue
+
+        build_project "$name" "$proj"
+        stage_mod "$name" "$dir" "$proj" "$stage"
+        mod_names+=("$name")
+    done
+
+    [ "${#mod_names[@]}" -gt 0 ] || die "no mods found under $root with prefix $prefix"
+
+    write_package_info "$stage" "$archive_name" "$entrypoint" "" "${mod_names[@]}"
+    zip_stage "$stage" "$output"
+
+    local output_base="${output%.zip}"
+    local linux_stage="$BUILD_DIR/stage-linux"
+    local windows_stage="$BUILD_DIR/stage-windows"
+    local linux_output="$output_base Linux.zip"
+    local windows_output="$output_base Windows.zip"
+
+    rm -rf "$linux_stage" "$windows_stage"
+    cp -a "$stage" "$linux_stage"
+    cp -a "$stage" "$windows_stage"
+
+    rm -rf "$linux_stage/Tools/SaveEditor/windows" "$linux_stage/Tools/Resalinated/windows"
+    write_package_info "$linux_stage" "$archive_name" "$entrypoint" "linux" "${mod_names[@]}"
+    write_tools_readme "$linux_stage" "linux"
+    zip_stage "$linux_stage" "$linux_output"
+
+    rm -rf "$windows_stage/Tools/SaveEditor/linux" "$windows_stage/Tools/Resalinated/linux"
+    rm -f "$windows_stage/run_bepinex.sh"
+    write_package_info "$windows_stage" "$archive_name" "$entrypoint" "windows" "${mod_names[@]}"
+    write_tools_readme "$windows_stage" "windows"
+    zip_stage "$windows_stage" "$windows_output"
+
+    log "Wrote $output"
+    log "Wrote $linux_output"
+    log "Wrote $windows_output"
+    log "  BepInEx, ${#mod_names[@]} mods and bundled tools"
+    printf '  %s\n' "${mod_names[@]}"
+}
