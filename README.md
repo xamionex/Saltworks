@@ -3,10 +3,17 @@
 Packages all Salt and Sanctuary or all Salt and Sacrifice mods into one release zip together with
 SaltedBepInEx and the matching save editor and Resalinated tools.
 
-Two entry scripts share one implementation:
+Package both games:
+
+    ./saltworks.sh [--stable]
+
+Package one game:
 
     ./package-sas1.sh [--stable] [output.zip]
     ./package-sas2.sh [--stable] [output.zip]
+
+Each package script builds its mods in parallel. `saltworks.sh` removes `build/` on success and
+keeps it for logs when a build fails.
 
 The default outputs are a combined archive plus two smaller platform archives:
 
@@ -39,8 +46,9 @@ The save editor and Resalinated are downloaded from their newest published GitHu
 including pre-releases, or from the latest stable release when `--stable` is passed. The
 downloader prefers the matching `sas1` or `sas2` asset, then the generic `sas-*` asset, then the
 other edition. Linux and Windows binaries are extracted under `Tools/`. Downloads are cached in
-`build/tools/` by release tag. The combined archive carries both platforms. The Linux and Windows
-archives carry only their own tools; the SaS1 Windows archive also omits `run_bepinex.sh`.
+`${XDG_CACHE_HOME:-~/.cache}/saltworks/tools/` by release tag. The combined archive carries both
+platforms. The Linux and Windows archives carry only their own tools; the SaS1 Windows archive
+also omits `run_bepinex.sh`.
 
 The zip layout matches a game folder:
 
@@ -58,7 +66,7 @@ The zip layout matches a game folder:
     PACKAGE.txt
 
 `BepInEx/config/BepInEx.cfg` sets `Assembly = Salt.exe` for SaS1 and
-`Assembly = ProjectMage.exe` for SaS2.
+`Assembly = ProjectMage1.exe` for SaS2, matching the renamed game binary.
 
 The SaS1 package includes `run_bepinex.sh`. On native Linux it copies the Mono runtime host
 from the game's own `Salt` executable, so system Mono is not required. If that host cannot be
@@ -85,7 +93,9 @@ Environment variables:
 - `SAS2_ROOT`: Salt and Sacrifice mod root
 - `BEPINEX_ROOT`: SaltedBepInEx checkout
 - `DIST_DIR`: output folder
-- `BUILD_DIR`: staging, tool cache and log folder
+- `BUILD_DIR`: staging and log folder, removed by `saltworks.sh` on success
+- `SALTWORKS_CACHE_DIR`: tool download cache, default `${XDG_CACHE_HOME:-~/.cache}/saltworks`
+- `SALTWORKS_KEEP_BUILD`: set to `1` to keep `build/` after a successful run
 
 The default output path can also be replaced with the first argument. The platform archives are
 derived by adding ` Linux` and ` Windows` before `.zip`:
@@ -94,16 +104,25 @@ derived by adding ` Linux` and ` Windows` before `.zip`:
 
 ## Install
 
-Extract the zip into the game folder. For SaS1 on Linux, start the game with:
+For SaS1, extract the zip into the game folder.
 
-    ./run_bepinex.sh
+- Linux: run `./run_bepinex.sh`, or set the Steam launch option to
+  `./run_bepinex.sh %command%`.
+- Windows: run `BepInEx.NET.Framework.Launcher.exe` from the game folder.
 
-The script creates `BepInExLauncher` from the game's `Salt` binary and a matching
+The Linux script creates `BepInExLauncher` from the game's `Salt` binary and a matching
 `BepInExLauncher.exe`. It uses the Mono runtime embedded in the game. Set
 `BEPINEX_FORCE_MONO=1` to force system Mono.
 
-On Windows, run `BepInEx.NET.Framework.Launcher.exe` from the game folder, or point the Steam
-launch option at it. For SaS2, use the same launcher through Steam or Wine.
+For SaS2, both Linux and Windows use the rename flow:
+
+1. Extract the zip into the game folder.
+2. Rename `ProjectMage.exe` to `ProjectMage1.exe`.
+3. Rename `BepInEx.NET.Framework.Launcher.exe` to `ProjectMage.exe`.
+4. Launch the game through Steam or your platform.
+
+The mods are already installed under `BepInEx/plugins`, and BepInEx is configured for
+`ProjectMage1.exe`.
 
 The bundled tools are optional. Their exact binaries are listed in `Tools/README.txt`. The
 edition only decides which game opens first; either edition can switch to the other game in the

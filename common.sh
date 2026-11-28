@@ -8,6 +8,7 @@ SAS2_ROOT="${SAS2_ROOT:-$PROJECTS_ROOT/SaltAndSacrifice}"
 BEPINEX_ROOT="${BEPINEX_ROOT:-$SAS2_ROOT/SaltedBepInEx}"
 DIST_DIR="${DIST_DIR:-$SALTWORKS_ROOT/dist}"
 BUILD_DIR="${BUILD_DIR:-$SALTWORKS_ROOT/build}"
+CACHE_DIR="${SALTWORKS_CACHE_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/saltworks}"
 
 TOOL_SAVE_REPO="xamionex/sas-save-editor"
 TOOL_RESALTER_REPO="xamionex/sas-resalinated"
@@ -78,9 +79,43 @@ build_project() {
     fi
 }
 
+build_mods_parallel() {
+    local -a specs=("$@")
+    local -a pids=() names=() outs=()
+    local spec name proj log_file status fail=0 i
+
+    mkdir -p "$BUILD_DIR/logs"
+
+    set +e
+    for spec in "${specs[@]}"; do
+        IFS='|' read -r name proj <<<"$spec"
+        log_file="$BUILD_DIR/logs/$name.log"
+        names+=("$name")
+        outs+=("$log_file")
+        log "  build $name"
+        dotnet build "$proj" -c Release -v q --nologo >"$log_file" 2>&1 &
+        pids+=("$!")
+    done
+
+    for i in "${!pids[@]}"; do
+        wait "${pids[$i]}"
+        status=$?
+        if [ "$status" -eq 0 ]; then
+            log "  [OK] ${names[$i]}"
+        else
+            log "  [FAIL] ${names[$i]} (exit $status)"
+            tail -n 40 "${outs[$i]}" >&2
+            fail=1
+        fi
+    done
+    set -e
+
+    [ "$fail" -eq 0 ] || die "mod build failed"
+}
+
 latest_release_tag() {
     local repo=$1
-    local dir="$BUILD_DIR/tools/$repo"
+    local dir="$CACHE_DIR/tools/$repo"
     local json tmp url tag
 
     if [ "$STABLE" = "1" ]; then
@@ -139,7 +174,7 @@ pick_tool_asset() {
 download_tool_asset() {
     local repo=$1 tag=$2 asset=$3 platform=$4 dest=$5
     local bin_base="${asset%-${platform}.zip}"
-    local cache_dir="$BUILD_DIR/tools/$repo/$tag"
+    local cache_dir="$CACHE_DIR/tools/$repo/$tag"
     local cache="$cache_dir/$asset"
     local url="https://github.com/$repo/releases/download/$tag/$asset"
     local bin
@@ -336,10 +371,11 @@ write_package_info() {
             echo "           Tools/Resalinated/windows/$TOOL_RESALTER_BIN.exe"
         fi
         echo
-        echo "Install: extract this archive into the game folder."
-        if [ -f "$stage/run_bepinex.sh" ]; then
+        if [ "$entrypoint" = "Salt.exe" ]; then
+            echo "Install: extract this archive into the game folder."
             if [ -z "$platform" ] || [ "$platform" = "linux" ]; then
                 echo "Launch (Linux): ./run_bepinex.sh"
+                echo "Steam launch option (Linux): ./run_bepinex.sh %command%"
                 echo "Linux: uses the Mono runtime embedded in the game's Salt executable."
                 echo "System Mono is not required. Set BEPINEX_FORCE_MONO=1 to force it."
             fi
@@ -347,7 +383,13 @@ write_package_info() {
                 echo "Launch (Windows): BepInEx.NET.Framework.Launcher.exe"
             fi
         else
-            echo "Launch: BepInEx.NET.Framework.Launcher.exe, or the existing Steam launch option."
+            echo "Install:"
+            echo "  1. Extract this archive into the game folder."
+            echo "  2. Rename ProjectMage.exe to ProjectMage1.exe."
+            echo "  3. Rename BepInEx.NET.Framework.Launcher.exe to ProjectMage.exe."
+            echo "  4. Launch the game through Steam or your platform."
+            echo "The mods are already installed under BepInEx/plugins."
+            echo "BepInEx is configured for ProjectMage1.exe."
         fi
     } >"$stage/PACKAGE.txt"
 }
@@ -394,19 +436,26 @@ package_game() {
     stage_bepinex "$stage" "$entrypoint" "$include_run_script"
     stage_tools "$tool_edition" "$stage"
 
-    local dir name proj
+    local dir name proj i
+    local -a mod_projs=() mod_specs=()
     for dir in "$root"/"$prefix"*/; do
         [ -d "$dir" ] || continue
         name="$(basename "$dir")"
         proj="$(find "$dir" -maxdepth 2 -name "$name.csproj" -print -quit)"
         [ -n "$proj" ] || continue
 
-        build_project "$name" "$proj"
-        stage_mod "$name" "$dir" "$proj" "$stage"
         mod_names+=("$name")
+        mod_projs+=("$proj")
+        mod_specs+=("$name|$proj")
     done
 
     [ "${#mod_names[@]}" -gt 0 ] || die "no mods found under $root with prefix $prefix"
+
+    build_mods_parallel "${mod_specs[@]}"
+
+    for i in "${!mod_names[@]}"; do
+        stage_mod "${mod_names[$i]}" "$root/${mod_names[$i]}" "${mod_projs[$i]}" "$stage"
+    done
 
     write_package_info "$stage" "$archive_name" "$entrypoint" "" "${mod_names[@]}"
     zip_stage "$stage" "$output"
