@@ -244,11 +244,9 @@ write_tools_readme() {
         lines+=("  Windows: Tools/Resalinated/windows/$TOOL_RESALTER_BIN.exe")
     fi
     lines+=("")
-    lines+=("Both tools can open saves for either game. The edition only decides which game")
-    lines+=("opens first. If the release did not provide the matching edition, the bundled")
-    lines+=("binary starts on the other game; use the game folder picker to switch.")
+    lines+=("Both tools can open saves for either game. The edition only decides which game opens first.")
+    lines+=("If the release did not provide the matching edition, the bundled binary starts on the other game; use the game folder picker to switch.")
     lines+=("")
-    lines+=("Their config is stored in the user config folder, not here.")
 
     printf '%s\n' "${lines[@]}" >"$stage/Tools/README.txt"
 }
@@ -382,6 +380,7 @@ write_package_info() {
                 echo "Install: extract this archive into the game folder."
                 echo "Launch (Linux): ./run_bepinex.sh"
                 echo "Steam launch option (Linux): ./run_bepinex.sh %command%"
+                echo ""
                 echo "Linux: uses the Mono runtime embedded in the game's Salt executable."
                 echo "System Mono is not required. Set BEPINEX_FORCE_MONO=1 to force it."
                 ;;
@@ -391,10 +390,14 @@ write_package_info() {
                 echo "  2. Rename Salt.exe to Salt1.exe."
                 echo "  3. Rename BepInEx.NET.Framework.Launcher.exe to Salt.exe."
                 echo "  4. Launch the game through Steam, Epic or your platform."
+                echo ""
                 echo "The mods are already installed under BepInEx/plugins."
                 echo "BepInEx is configured for Salt1.exe."
-                echo "Alternative: keep Salt.exe and set Assembly = Salt.exe, then run"
-                echo "BepInEx.NET.Framework.Launcher.exe directly."
+                echo ""
+                echo "Alternative Install:"
+                echo "  1. Keep Salt.exe"
+                echo "  2. Delete BepInEx/config/BepInEx.cfg"
+                echo "  3. Launch BepInEx.NET.Framework.Launcher.exe directly."
                 ;;
             *)
                 echo "Install:"
@@ -402,11 +405,18 @@ write_package_info() {
                 echo "  2. Rename ProjectMage.exe to ProjectMage1.exe."
                 echo "  3. Rename BepInEx.NET.Framework.Launcher.exe to ProjectMage.exe."
                 echo "  4. Launch the game through Steam, Epic or your platform."
+                echo ""
                 echo "The mods are already installed under BepInEx/plugins."
                 echo "BepInEx is configured for ProjectMage1.exe."
+                echo ""
+                echo "Alternative Install:"
+                echo "Note: this alternative installation will fail unless you have the game cracked."
+                echo "  1. Keep ProjectMage.exe"
+                echo "  2. Delete BepInEx/config/BepInEx.cfg"
+                echo "  3. Launch BepInEx.NET.Framework.Launcher.exe directly."
                 ;;
         esac
-    } >"$stage/PACKAGE.txt"
+    } >"$stage/README.txt"
 }
 
 zip_stage() {
