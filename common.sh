@@ -338,11 +338,16 @@ write_package_info() {
         echo
         echo "Install: extract this archive into the game folder."
         if [ -f "$stage/run_bepinex.sh" ]; then
-            echo "Launch: ./run_bepinex.sh"
-            echo "Linux: uses the Mono runtime embedded in the game's Salt executable."
-            echo "System Mono is not required. Set BEPINEX_FORCE_MONO=1 to force it."
+            if [ -z "$platform" ] || [ "$platform" = "linux" ]; then
+                echo "Launch (Linux): ./run_bepinex.sh"
+                echo "Linux: uses the Mono runtime embedded in the game's Salt executable."
+                echo "System Mono is not required. Set BEPINEX_FORCE_MONO=1 to force it."
+            fi
+            if [ -z "$platform" ] || [ "$platform" = "windows" ]; then
+                echo "Launch (Windows): BepInEx.NET.Framework.Launcher.exe"
+            fi
         else
-            echo "Launch: start the game normally."
+            echo "Launch: BepInEx.NET.Framework.Launcher.exe, or the existing Steam launch option."
         fi
     } >"$stage/PACKAGE.txt"
 }

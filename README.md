@@ -100,8 +100,10 @@ Extract the zip into the game folder. For SaS1 on Linux, start the game with:
 
 The script creates `BepInExLauncher` from the game's `Salt` binary and a matching
 `BepInExLauncher.exe`. It uses the Mono runtime embedded in the game. Set
-`BEPINEX_FORCE_MONO=1` to force system Mono. For SaS2, start the game normally through Steam or
-Wine.
+`BEPINEX_FORCE_MONO=1` to force system Mono.
+
+On Windows, run `BepInEx.NET.Framework.Launcher.exe` from the game folder, or point the Steam
+launch option at it. For SaS2, use the same launcher through Steam or Wine.
 
 The bundled tools are optional. Their exact binaries are listed in `Tools/README.txt`. The
 edition only decides which game opens first; either edition can switch to the other game in the
