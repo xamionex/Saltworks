@@ -63,7 +63,7 @@ xml_value() {
 }
 
 default_output() {
-    printf '%s/%s.zip\n' "$DIST_DIR" "$1"
+    printf '%s/%s\n' "$DIST_DIR" "$1"
 }
 
 build_project() {
@@ -275,6 +275,19 @@ stage_tools() {
     write_tools_readme "$stage" ""
 }
 
+write_bepinex_config() {
+    local stage=$1 entrypoint=$2
+
+    cat >"$stage/BepInEx/config/BepInEx.cfg" <<EOF
+[Preloader.Entrypoint]
+
+## The local filename of the .NET executable to target.
+# Setting type: String
+# Default value:
+Assembly = $entrypoint
+EOF
+}
+
 stage_bepinex() {
     local stage=$1 entrypoint=$2 include_run_script=$3
     local launcher_proj="$BEPINEX_ROOT/Runtimes/NET/BepInEx.NET.Framework.Launcher/BepInEx.NET.Framework.Launcher.csproj"
@@ -293,14 +306,7 @@ stage_bepinex() {
 
     find "$out_dir" -maxdepth 1 -type f -name '*.dll' -exec cp {} "$stage/BepInEx/core/" \;
 
-    cat >"$stage/BepInEx/config/BepInEx.cfg" <<EOF
-[Preloader.Entrypoint]
-
-## The local filename of the .NET executable to target.
-# Setting type: String
-# Default value:
-Assembly = $entrypoint
-EOF
+    write_bepinex_config "$stage" "$entrypoint"
 
     if [ "$include_run_script" = true ]; then
         cp "$BEPINEX_ROOT/run_bepinex.sh" "$stage/run_bepinex.sh"
@@ -371,26 +377,35 @@ write_package_info() {
             echo "           Tools/Resalinated/windows/$TOOL_RESALTER_BIN.exe"
         fi
         echo
-        if [ "$entrypoint" = "Salt.exe" ]; then
-            echo "Install: extract this archive into the game folder."
-            if [ -z "$platform" ] || [ "$platform" = "linux" ]; then
+        case "$entrypoint" in
+            Salt.exe)
+                echo "Install: extract this archive into the game folder."
                 echo "Launch (Linux): ./run_bepinex.sh"
                 echo "Steam launch option (Linux): ./run_bepinex.sh %command%"
                 echo "Linux: uses the Mono runtime embedded in the game's Salt executable."
                 echo "System Mono is not required. Set BEPINEX_FORCE_MONO=1 to force it."
-            fi
-            if [ -z "$platform" ] || [ "$platform" = "windows" ]; then
-                echo "Launch (Windows): BepInEx.NET.Framework.Launcher.exe"
-            fi
-        else
-            echo "Install:"
-            echo "  1. Extract this archive into the game folder."
-            echo "  2. Rename ProjectMage.exe to ProjectMage1.exe."
-            echo "  3. Rename BepInEx.NET.Framework.Launcher.exe to ProjectMage.exe."
-            echo "  4. Launch the game through Steam or your platform."
-            echo "The mods are already installed under BepInEx/plugins."
-            echo "BepInEx is configured for ProjectMage1.exe."
-        fi
+                ;;
+            Salt1.exe)
+                echo "Install:"
+                echo "  1. Extract this archive into the game folder."
+                echo "  2. Rename Salt.exe to Salt1.exe."
+                echo "  3. Rename BepInEx.NET.Framework.Launcher.exe to Salt.exe."
+                echo "  4. Launch the game through Steam, Epic or your platform."
+                echo "The mods are already installed under BepInEx/plugins."
+                echo "BepInEx is configured for Salt1.exe."
+                echo "Alternative: keep Salt.exe and set Assembly = Salt.exe, then run"
+                echo "BepInEx.NET.Framework.Launcher.exe directly."
+                ;;
+            *)
+                echo "Install:"
+                echo "  1. Extract this archive into the game folder."
+                echo "  2. Rename ProjectMage.exe to ProjectMage1.exe."
+                echo "  3. Rename BepInEx.NET.Framework.Launcher.exe to ProjectMage.exe."
+                echo "  4. Launch the game through Steam, Epic or your platform."
+                echo "The mods are already installed under BepInEx/plugins."
+                echo "BepInEx is configured for ProjectMage1.exe."
+                ;;
+        esac
     } >"$stage/PACKAGE.txt"
 }
 
@@ -426,6 +441,7 @@ package_game() {
             /*) ;;
             *) output="$SALTWORKS_ROOT/$output" ;;
         esac
+        output="${output%.zip}"
     fi
 
     mkdir -p "$(dirname "$output")" "$BUILD_DIR/logs"
@@ -457,15 +473,17 @@ package_game() {
         stage_mod "${mod_names[$i]}" "$root/${mod_names[$i]}" "${mod_projs[$i]}" "$stage"
     done
 
-    write_package_info "$stage" "$archive_name" "$entrypoint" "" "${mod_names[@]}"
-    zip_stage "$stage" "$output"
-
-    local output_base="${output%.zip}"
     local linux_stage="$BUILD_DIR/stage-linux"
     local windows_stage="$BUILD_DIR/stage-windows"
-    local linux_output="$output_base Linux.zip"
-    local windows_output="$output_base Windows.zip"
+    local linux_output="$output Linux.zip"
+    local windows_output="$output Windows.zip"
+    local windows_entrypoint="$entrypoint"
 
+    if [ "$entrypoint" = "Salt.exe" ]; then
+        windows_entrypoint="Salt1.exe"
+    fi
+
+    rm -f "$output.zip"
     rm -rf "$linux_stage" "$windows_stage"
     cp -a "$stage" "$linux_stage"
     cp -a "$stage" "$windows_stage"
@@ -477,11 +495,11 @@ package_game() {
 
     rm -rf "$windows_stage/Tools/SaveEditor/linux" "$windows_stage/Tools/Resalinated/linux"
     rm -f "$windows_stage/run_bepinex.sh"
-    write_package_info "$windows_stage" "$archive_name" "$entrypoint" "windows" "${mod_names[@]}"
+    write_bepinex_config "$windows_stage" "$windows_entrypoint"
+    write_package_info "$windows_stage" "$archive_name" "$windows_entrypoint" "windows" "${mod_names[@]}"
     write_tools_readme "$windows_stage" "windows"
     zip_stage "$windows_stage" "$windows_output"
 
-    log "Wrote $output"
     log "Wrote $linux_output"
     log "Wrote $windows_output"
     log "  BepInEx, ${#mod_names[@]} mods and bundled tools"
