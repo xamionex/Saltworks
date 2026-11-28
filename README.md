@@ -58,7 +58,8 @@ The zip layout matches a game folder:
     run_bepinex.sh          (SaS1 Linux only)
     README.txt
 
-`BepInEx/config/BepInEx.cfg` sets `Assembly = Salt.exe` for the SaS1 Linux archive, `Assembly = Salt1.exe` for the SaS1 Windows archive, and `Assembly = ProjectMage1.exe` for both SaS2 archives.
+The packaged `BepInEx/config/BepInEx.cfg` is copied from `BepInExDefault.cfg` at the repo root. Only the `Assembly` line is replaced. \
+The template disables the console. The line becomes `Assembly = Salt.exe` for the SaS1 Linux archive, `Assembly = Salt1.exe` for the SaS1 Windows archive, and `Assembly = ProjectMage1.exe` for both SaS2 archives.
 
 The SaS1 Linux archive includes `run_bepinex.sh`. On native Linux it copies the Mono runtime host from the game's own `Salt` executable, so system Mono is not required. \
 If that host cannot be prepared, the script falls back to system Mono and prints install hints when Mono is missing. \
@@ -86,6 +87,7 @@ Environment variables:
 - `BUILD_DIR`: staging and log folder, removed by `saltworks.sh` on success
 - `SALTWORKS_CACHE_DIR`: tool download cache, default `${XDG_CACHE_HOME:-~/.cache}/saltworks`
 - `SALTWORKS_KEEP_BUILD`: set to `1` to keep `build/` after a successful run
+- `BEPINEX_CONFIG_TEMPLATE`: base config file, default `BepInExDefault.cfg`
 
 The default output path can also be replaced with the first argument. \
 The platform archives are derived by adding ` Linux` and ` Windows` before `.zip`:

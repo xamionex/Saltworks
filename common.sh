@@ -9,6 +9,7 @@ BEPINEX_ROOT="${BEPINEX_ROOT:-$SAS2_ROOT/SaltedBepInEx}"
 DIST_DIR="${DIST_DIR:-$SALTWORKS_ROOT/dist}"
 BUILD_DIR="${BUILD_DIR:-$SALTWORKS_ROOT/build}"
 CACHE_DIR="${SALTWORKS_CACHE_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/saltworks}"
+BEPINEX_CONFIG_TEMPLATE="${BEPINEX_CONFIG_TEMPLATE:-$SALTWORKS_ROOT/BepInExDefault.cfg}"
 
 TOOL_SAVE_REPO="xamionex/sas-save-editor"
 TOOL_RESALTER_REPO="xamionex/sas-resalinated"
@@ -275,15 +276,21 @@ stage_tools() {
 
 write_bepinex_config() {
     local stage=$1 entrypoint=$2
+    local src="$BEPINEX_CONFIG_TEMPLATE"
+    local dst="$stage/BepInEx/config/BepInEx.cfg"
 
-    cat >"$stage/BepInEx/config/BepInEx.cfg" <<EOF
-[Preloader.Entrypoint]
+    [ -f "$src" ] || die "missing BepInEx config template: $src"
 
-## The local filename of the .NET executable to target.
-# Setting type: String
-# Default value:
-Assembly = $entrypoint
-EOF
+    mkdir -p "$(dirname "$dst")"
+
+    if grep -q $'^Assembly =.*\r$' "$src"; then
+        sed "s/^Assembly =.*/Assembly = $entrypoint\r/" "$src" >"$dst"
+    else
+        sed "s/^Assembly =.*/Assembly = $entrypoint/" "$src" >"$dst"
+    fi
+
+    grep -q "^Assembly = $entrypoint" "$dst" ||
+        die "missing Assembly line in BepInEx config template: $src"
 }
 
 stage_bepinex() {
