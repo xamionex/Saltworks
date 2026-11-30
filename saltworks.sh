@@ -34,5 +34,6 @@ run_package() {
 
 run_package "$SCRIPT_DIR/package-sas1.sh"
 run_package "$SCRIPT_DIR/package-sas2.sh"
+"$SCRIPT_DIR/package-bepinex.sh"
 
 printf 'All packages written to %s\n' "$DIST_DIR"

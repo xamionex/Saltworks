@@ -432,6 +432,125 @@ zip_stage() {
     (cd "$stage" && zip -qr "$output" .)
 }
 
+write_bepinex_info() {
+    local stage=$1 archive_name=$2 entrypoint=$3 platform=$4
+    local bep_version bep_commit title
+
+    case "$platform" in
+        linux) title="$archive_name Linux" ;;
+        windows) title="$archive_name Windows" ;;
+        *) title="$archive_name" ;;
+    esac
+
+    bep_version="$(xml_value "$BEPINEX_ROOT/Directory.Build.props" VersionPrefix)"
+    bep_commit="$(git -C "$BEPINEX_ROOT" rev-parse --short HEAD 2>/dev/null || true)"
+
+    {
+        echo "$title"
+        echo "Built: $(date -Iseconds)"
+        echo "Entrypoint: $entrypoint"
+        printf 'BepInEx: %s' "${bep_version:-unknown}"
+        [ -n "$bep_commit" ] && printf ' (%s)' "$bep_commit"
+        echo
+        echo
+        echo "Contains BepInEx only. Place mods in BepInEx/plugins."
+        echo
+        case "$entrypoint" in
+            Salt.exe)
+                echo "Install: extract this archive into the game folder."
+                echo "Launch (Linux): ./run_bepinex.sh"
+                echo "Steam launch option (Linux): ./run_bepinex.sh %command%"
+                echo ""
+                echo "Linux: uses the Mono runtime embedded in the game's Salt executable."
+                echo "System Mono is not required. Set BEPINEX_FORCE_MONO=1 to force it."
+                ;;
+            Salt1.exe)
+                echo "Install:"
+                echo "  1. Extract this archive into the game folder."
+                echo "  2. Rename Salt.exe to Salt1.exe."
+                echo "  3. Rename BepInEx.NET.Framework.Launcher.exe to Salt.exe."
+                echo "  4. Launch the game through Steam, Epic or your platform."
+                echo ""
+                echo "BepInEx is configured for Salt1.exe."
+                echo ""
+                echo "Alternative Install:"
+                echo "  1. Keep Salt.exe"
+                echo "  2. Delete BepInEx/config/BepInEx.cfg"
+                echo "  3. Launch BepInEx.NET.Framework.Launcher.exe directly."
+                ;;
+            *)
+                echo "Install:"
+                echo "  1. Extract this archive into the game folder."
+                echo "  2. Rename ProjectMage.exe to ProjectMage1.exe."
+                echo "  3. Rename BepInEx.NET.Framework.Launcher.exe to ProjectMage.exe."
+                echo "  4. Launch the game through Steam, Epic or your platform."
+                echo ""
+                echo "BepInEx is configured for ProjectMage1.exe."
+                echo ""
+                echo "Alternative Install:"
+                echo "Note: this alternative installation will fail unless you have the game cracked."
+                echo "  1. Keep ProjectMage.exe"
+                echo "  2. Delete BepInEx/config/BepInEx.cfg"
+                echo "  3. Launch BepInEx.NET.Framework.Launcher.exe directly."
+                ;;
+        esac
+    } >"$stage/README.txt"
+}
+
+package_bepinex_only() {
+    local archive_name=$1
+    local entrypoint=$2
+    local include_run_script=$3
+    local single=${4:-false}
+    local stage="$BUILD_DIR/bepinex-stage"
+    local linux_stage="$BUILD_DIR/bepinex-linux"
+    local windows_stage="$BUILD_DIR/bepinex-windows"
+    local output_base="$DIST_DIR/$archive_name"
+    local linux_output="$output_base Linux.zip"
+    local windows_output="$output_base Windows.zip"
+    local windows_entrypoint="$entrypoint"
+    local single_output="$DIST_DIR/$archive_name.zip"
+
+    need_command dotnet
+    need_command zip
+
+    [ -d "$BEPINEX_ROOT" ] || die "missing BepInEx repo: $BEPINEX_ROOT"
+
+    if [ "$entrypoint" = "Salt.exe" ]; then
+        windows_entrypoint="Salt1.exe"
+    fi
+
+    mkdir -p "$DIST_DIR" "$BUILD_DIR"
+    rm -rf "$stage" "$linux_stage" "$windows_stage"
+    mkdir -p "$stage/BepInEx/plugins"
+
+    log "Packaging $archive_name"
+    stage_bepinex "$stage" "$entrypoint" "$include_run_script"
+
+    if [ "$single" = true ]; then
+        rm -f "$single_output" "$linux_output" "$windows_output"
+        write_bepinex_info "$stage" "$archive_name" "$entrypoint" ""
+        zip_stage "$stage" "$single_output"
+        log "Wrote $single_output"
+        return 0
+    fi
+
+    rm -f "$single_output"
+
+    cp -a "$stage" "$linux_stage"
+    write_bepinex_info "$linux_stage" "$archive_name" "$entrypoint" "linux"
+    zip_stage "$linux_stage" "$linux_output"
+
+    cp -a "$stage" "$windows_stage"
+    rm -f "$windows_stage/run_bepinex.sh"
+    write_bepinex_config "$windows_stage" "$windows_entrypoint"
+    write_bepinex_info "$windows_stage" "$archive_name" "$windows_entrypoint" "windows"
+    zip_stage "$windows_stage" "$windows_output"
+
+    log "Wrote $linux_output"
+    log "Wrote $windows_output"
+}
+
 package_game() {
     local archive_name=$1
     local prefix=$2

@@ -11,7 +11,11 @@ Package one game:
     ./package-sas1.sh [--stable] [output.zip]
     ./package-sas2.sh [--stable] [output.zip]
 
-Each package script builds its mods in parallel. `saltworks.sh` removes `build/` on success and keeps it for logs when a build fails.
+Package BepInEx only:
+
+    ./package-bepinex.sh
+
+Each package script builds its mods in parallel. `saltworks.sh` also writes the BepInEx-only archives, removes `build/` on success, and keeps it for logs when a build fails.
 
 The default outputs are platform archives:
 
@@ -19,6 +23,12 @@ The default outputs are platform archives:
     dist/Sanctuary Saltworks Windows.zip
     dist/Sacrificed Saltworks Linux.zip
     dist/Sacrificed Saltworks Windows.zip
+
+The BepInEx-only outputs are:
+
+    dist/Sanctuary BepInEx Linux.zip
+    dist/Sanctuary BepInEx Windows.zip
+    dist/Sacrificed BepInEx.zip
 
 Tool downloads use the newest published GitHub release, including pre-releases. \
 Pass `--stable` to use the latest stable release only.
@@ -64,6 +74,10 @@ The template disables the console. The line becomes `Assembly = Salt.exe` for th
 The SaS1 Linux archive includes `run_bepinex.sh`. On native Linux it copies the Mono runtime host from the game's own `Salt` executable, so system Mono is not required. \
 If that host cannot be prepared, the script falls back to system Mono and prints install hints when Mono is missing. \
 The SaS1 Windows archive and both SaS2 archives omit the script.
+
+## BepInEx-only packages
+
+`package-bepinex.sh` writes the BepInEx-only archives. SaS1 gets separate Linux and Windows archives because the run script and entrypoint differ. SaS2 gets one archive because its Linux and Windows contents are identical. They contain the launcher, core DLLs, the config template with the platform entrypoint, an empty `BepInEx/plugins` folder and a README with the launch steps. They contain no mods or tools. `saltworks.sh` writes them after the modpacks.
 
 ## Build requirements
 
