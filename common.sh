@@ -299,8 +299,8 @@ stage_bepinex() {
 
     if [ "$entrypoint" = "Salt.exe" ]; then
         launcher_proj="$BEPINEX_ROOT/Runtimes/NET/BepInEx.NET.Framework.Launcher.x86/BepInEx.NET.Framework.Launcher.x86.csproj"
-        framework="net40"
-        out_dir="$BEPINEX_ROOT/bin/NET.Framework-x86/net40"
+        framework="net45"
+        out_dir="$BEPINEX_ROOT/bin/NET.Framework-x86/net45"
     else
         launcher_proj="$BEPINEX_ROOT/Runtimes/NET/BepInEx.NET.Framework.Launcher/BepInEx.NET.Framework.Launcher.csproj"
         framework="net45"
@@ -399,7 +399,7 @@ write_package_info() {
         echo
         case "$entrypoint" in
             Salt.exe|Salt1.exe)
-                echo "Launcher: x86 (32-bit game and Steam libraries)"
+                echo "Launcher: x86 net45 (32-bit game and Steam libraries)"
                 echo "FNACompat: included for the latest Windows MonoGame build"
                 ;;
             *)
@@ -496,10 +496,10 @@ write_bepinex_info() {
         echo
         case "$entrypoint" in
             Salt.exe|Salt1.exe)
-                echo "Launcher: x86 (32-bit game and Steam libraries)"
+                echo "Launcher: x86 net45 (32-bit game and Steam libraries)"
                 echo "FNACompat: included for the latest Windows MonoGame build"
                 echo
-                echo "Contains BepInEx, the x86 launcher and SaS1FnaCompat. Place mods in BepInEx/plugins."
+                echo "Contains BepInEx, the x86 net45 launcher and SaS1FnaCompat. Place mods in BepInEx/plugins."
                 ;;
             *)
                 echo "Launcher: x64 net45"
