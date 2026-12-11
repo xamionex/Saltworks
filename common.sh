@@ -295,12 +295,21 @@ write_bepinex_config() {
 
 stage_bepinex() {
     local stage=$1 entrypoint=$2 include_run_script=$3
-    local launcher_proj="$BEPINEX_ROOT/Runtimes/NET/BepInEx.NET.Framework.Launcher/BepInEx.NET.Framework.Launcher.csproj"
-    local out_dir="$BEPINEX_ROOT/bin/NET.Framework/net40"
+    local launcher_proj framework out_dir
+
+    if [ "$entrypoint" = "Salt.exe" ]; then
+        launcher_proj="$BEPINEX_ROOT/Runtimes/NET/BepInEx.NET.Framework.Launcher.x86/BepInEx.NET.Framework.Launcher.x86.csproj"
+        framework="net40"
+        out_dir="$BEPINEX_ROOT/bin/NET.Framework-x86/net40"
+    else
+        launcher_proj="$BEPINEX_ROOT/Runtimes/NET/BepInEx.NET.Framework.Launcher/BepInEx.NET.Framework.Launcher.csproj"
+        framework="net45"
+        out_dir="$BEPINEX_ROOT/bin/NET.Framework/net45"
+    fi
 
     [ -f "$launcher_proj" ] || die "missing BepInEx launcher project: $launcher_proj"
 
-    build_project "SaltedBepInEx" "$launcher_proj" -f net40 -p:SolutionDir="$BEPINEX_ROOT/"
+    build_project "SaltedBepInEx" "$launcher_proj" -f "$framework" -p:SolutionDir="$BEPINEX_ROOT/"
 
     [ -f "$out_dir/BepInEx.NET.Framework.Launcher.exe" ] || die "missing launcher build output"
 
@@ -317,6 +326,30 @@ stage_bepinex() {
         cp "$BEPINEX_ROOT/run_bepinex.sh" "$stage/run_bepinex.sh"
         chmod +x "$stage/run_bepinex.sh"
     fi
+}
+
+stage_fna_compat() {
+    local stage=$1
+    local compat_root="$SAS1_ROOT/SaS1FnaCompat"
+    local log_file="$BUILD_DIR/logs/SaS1FnaCompat.log"
+
+    [ -d "$compat_root" ] || die "missing SaS1FnaCompat: $compat_root"
+    mkdir -p "$BUILD_DIR/logs"
+
+    log "  build SaS1FnaCompat"
+    if ! (cd "$compat_root" && ./build.sh) >"$log_file" 2>&1; then
+        tail -n 40 "$log_file" >&2
+        die "build failed: SaS1FnaCompat"
+    fi
+
+    [ -f "$compat_root/dist/BepInEx/plugins/FNACompat/FNACompat.dll" ] ||
+        die "missing FNACompat.dll"
+    [ -f "$compat_root/dist/BepInEx/patchers/SaS1FnaCompatPatcher.dll" ] ||
+        die "missing SaS1FnaCompatPatcher.dll"
+
+    mkdir -p "$stage/BepInEx/plugins/FNACompat" "$stage/BepInEx/patchers"
+    cp "$compat_root/dist/BepInEx/plugins/FNACompat/FNACompat.dll" "$stage/BepInEx/plugins/FNACompat/"
+    cp "$compat_root/dist/BepInEx/patchers/SaS1FnaCompatPatcher.dll" "$stage/BepInEx/patchers/"
 }
 
 stage_mod() {
@@ -364,6 +397,15 @@ write_package_info() {
         printf 'BepInEx: %s' "${bep_version:-unknown}"
         [ -n "$bep_commit" ] && printf ' (%s)' "$bep_commit"
         echo
+        case "$entrypoint" in
+            Salt.exe|Salt1.exe)
+                echo "Launcher: x86 (32-bit game and Steam libraries)"
+                echo "FNACompat: included for the latest Windows MonoGame build"
+                ;;
+            *)
+                echo "Launcher: x64 net45"
+                ;;
+        esac
         echo
         echo "Mods:"
         for name in "${names[@]}"; do
@@ -452,8 +494,19 @@ write_bepinex_info() {
         printf 'BepInEx: %s' "${bep_version:-unknown}"
         [ -n "$bep_commit" ] && printf ' (%s)' "$bep_commit"
         echo
-        echo
-        echo "Contains BepInEx only. Place mods in BepInEx/plugins."
+        case "$entrypoint" in
+            Salt.exe|Salt1.exe)
+                echo "Launcher: x86 (32-bit game and Steam libraries)"
+                echo "FNACompat: included for the latest Windows MonoGame build"
+                echo
+                echo "Contains BepInEx, the x86 launcher and SaS1FnaCompat. Place mods in BepInEx/plugins."
+                ;;
+            *)
+                echo "Launcher: x64 net45"
+                echo
+                echo "Contains BepInEx only. Place mods in BepInEx/plugins."
+                ;;
+        esac
         echo
         case "$entrypoint" in
             Salt.exe)
@@ -526,6 +579,9 @@ package_bepinex_only() {
 
     log "Packaging $archive_name"
     stage_bepinex "$stage" "$entrypoint" "$include_run_script"
+    if [ "$entrypoint" = "Salt.exe" ]; then
+        stage_fna_compat "$stage"
+    fi
 
     if [ "$single" = true ]; then
         rm -f "$single_output" "$linux_output" "$windows_output"
@@ -586,6 +642,9 @@ package_game() {
 
     log "Packaging $archive_name"
     stage_bepinex "$stage" "$entrypoint" "$include_run_script"
+    if [ "$prefix" = "SaS1" ]; then
+        stage_fna_compat "$stage"
+    fi
     stage_tools "$tool_edition" "$stage"
 
     local dir name proj i

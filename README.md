@@ -47,6 +47,8 @@ Every `SaS1*/SaS1*.csproj` or `SaS2*/SaS2*.csproj` project is built in Release a
 A project whose csproj sits one level down, such as `SaS2Explorer/src/SaS2Explorer.csproj`, is also found. \
 `Mono.CSharp.dll` is included for the Explorer mods.
 
+The SaS1 packages use the x86 SaltedBepInEx launcher and include `SaS1FnaCompat`, the FNA compatibility facade and preloader patcher for the latest Windows MonoGame build. The SaS2 packages use the net45 x64 launcher.
+
 The save editor and Resalinated are downloaded from their newest published GitHub release, including pre-releases, or from the latest stable release when `--stable` is passed. \
 The downloader prefers the matching `sas1` or `sas2` asset, then the generic `sas-*` asset, then the other edition. \
 Linux and Windows binaries are extracted under `Tools/`. \
@@ -61,6 +63,8 @@ The zip layout matches a game folder:
       core/*.dll
       config/BepInEx.cfg
       plugins/<Mod>/<files>
+      plugins/FNACompat/FNACompat.dll      (SaS1 only)
+      patchers/SaS1FnaCompatPatcher.dll    (SaS1 only)
     Tools/
       SaveEditor/<platform>/
       Resalinated/<platform>/
@@ -77,13 +81,13 @@ The SaS1 Windows archive and both SaS2 archives omit the script.
 
 ## BepInEx-only packages
 
-`package-bepinex.sh` writes the BepInEx-only archives. SaS1 gets separate Linux and Windows archives because the run script and entrypoint differ. SaS2 gets one archive because its Linux and Windows contents are identical. They contain the launcher, core DLLs, the config template with the platform entrypoint, an empty `BepInEx/plugins` folder and a README with the launch steps. They contain no mods or tools. `saltworks.sh` writes them after the modpacks.
+`package-bepinex.sh` writes the BepInEx-only archives. SaS1 gets separate Linux and Windows archives because the run script and entrypoint differ. SaS2 gets one archive because its Linux and Windows contents are identical. They contain the launcher, core DLLs, the config template with the platform entrypoint, an empty `BepInEx/plugins` folder and a README with the launch steps. The SaS1 archives also contain the x86 launcher and `SaS1FnaCompat`; the SaS2 archives use the net45 x64 launcher. They contain no mods or tools. `saltworks.sh` writes them after the modpacks.
 
 ## Build requirements
 
 - `dotnet` SDK
 - `zip`, `unzip`, `curl`
-- The mod and BepInEx repos in the sibling folders above
+- The mod and BepInEx repos in the sibling folders above, and `SaS1FnaCompat` under `SaltAndSanctuary`
 - Each mod's `lib/` folder already populated
 - Network access to GitHub for the tool releases
 
@@ -124,6 +128,8 @@ For SaS1 on Windows, the rename flow is recommended because it works with Steam,
 4. Launch the game normally.
 
 The mods are already installed under `BepInEx/plugins`, and BepInEx is configured for `Salt1.exe`.
+The bundled launcher is x86, matching the 32-bit game and its Steam native libraries. The latest
+Windows build loads the bundled `SaS1FnaCompat` automatically.
 To use the launcher directly instead, keep `Salt.exe` and set `Assembly = Salt.exe` in `BepInEx/config/BepInEx.cfg`, then run `BepInEx.NET.Framework.Launcher.exe`.
 
 For SaS2, both Linux and Windows use the rename flow:
