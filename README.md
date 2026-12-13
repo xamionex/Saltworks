@@ -28,6 +28,7 @@ The BepInEx-only outputs are:
 
     dist/Sanctuary BepInEx Linux.zip
     dist/Sanctuary BepInEx Windows.zip
+    dist/BepInEx FNA Version.zip
     dist/Sacrificed BepInEx.zip
 
 Tool downloads use the newest published GitHub release, including pre-releases. \
@@ -47,7 +48,7 @@ Every `SaS1*/SaS1*.csproj` or `SaS2*/SaS2*.csproj` project is built in Release a
 A project whose csproj sits one level down, such as `SaS2Explorer/src/SaS2Explorer.csproj`, is also found. \
 `Mono.CSharp.dll` is included for the Explorer mods.
 
-Both packages use the net45 launcher: x86 for SaS1 and x64 for SaS2. Both games target .NET Framework 4.5. The SaS1 packages also include `SaS1FnaCompat`, the FNA compatibility facade and preloader patcher for the latest Windows MonoGame build.
+Both packages use the net45 launcher: x86 for SaS1 and x64 for SaS2. Both games target .NET Framework 4.5. The SaS1 packages also include `SaS1FnaCompat`, the FNA compatibility facade and preloader patcher for the latest Windows MonoGame build. The separate `BepInEx FNA Version.zip` is for the `fna-win32` beta branch: x64 .NET Framework 4.0 and no `SaS1FnaCompat`.
 
 The save editor and Resalinated are downloaded from their newest published GitHub release, including pre-releases, or from the latest stable release when `--stable` is passed. \
 The downloader prefers the matching `sas1` or `sas2` asset, then the generic `sas-*` asset, then the other edition. \
@@ -81,7 +82,7 @@ The SaS1 Windows archive and both SaS2 archives omit the script.
 
 ## BepInEx-only packages
 
-`package-bepinex.sh` writes the BepInEx-only archives. SaS1 gets separate Linux and Windows archives because the run script and entrypoint differ. SaS2 gets one archive because its Linux and Windows contents are identical. They contain the launcher, core DLLs, the config template with the platform entrypoint, an empty `BepInEx/plugins` folder and a README with the launch steps. The SaS1 archives also contain the x86 net45 launcher and `SaS1FnaCompat`; the SaS2 archives use the net45 x64 launcher. They contain no mods or tools. `saltworks.sh` writes them after the modpacks.
+`package-bepinex.sh` writes the BepInEx-only archives. SaS1 gets separate Linux and Windows archives because the run script and entrypoint differ. SaS2 gets one archive because its Linux and Windows contents are identical. They contain the launcher, core DLLs, the config template with the platform entrypoint, an empty `BepInEx/plugins` folder and a README with the launch steps. The SaS1 latest Windows and Linux archives contain the x86 net45 launcher and `SaS1FnaCompat`; the SaS2 archives use the net45 x64 launcher. The separate `BepInEx FNA Version.zip` is the x64 net40 package for the `fna-win32` beta branch and does not include `SaS1FnaCompat`. They contain no mods or tools. `saltworks.sh` writes them after the modpacks.
 
 ## Build requirements
 
@@ -131,6 +132,15 @@ The mods are already installed under `BepInEx/plugins`, and BepInEx is configure
 The bundled launcher is x86 net45, matching the 32-bit game and its Steam native libraries. The latest
 Windows build loads the bundled `SaS1FnaCompat` automatically.
 To use the launcher directly instead, keep `Salt.exe` and set `Assembly = Salt.exe` in `BepInEx/config/BepInEx.cfg`, then run `BepInEx.NET.Framework.Launcher.exe`.
+
+For the `fna-win32` beta branch, use `BepInEx FNA Version.zip` instead. It uses the x64 .NET
+Framework 4.0 launcher and contains no `SaS1FnaCompat`, because the FNA build already uses FNA.
+Use the same rename flow:
+
+1. Extract the zip into the game folder.
+2. Rename `Salt.exe` to `Salt1.exe`.
+3. Rename `BepInEx.NET.Framework.Launcher.exe` to `Salt.exe`.
+4. Launch the game through Steam.
 
 For SaS2, both Linux and Windows use the rename flow:
 

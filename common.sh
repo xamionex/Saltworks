@@ -294,10 +294,14 @@ write_bepinex_config() {
 }
 
 stage_bepinex() {
-    local stage=$1 entrypoint=$2 include_run_script=$3
+    local stage=$1 entrypoint=$2 include_run_script=$3 flavor=${4:-latest}
     local launcher_proj framework out_dir
 
-    if [ "$entrypoint" = "Salt.exe" ]; then
+    if [ "$flavor" = "fna" ]; then
+        launcher_proj="$BEPINEX_ROOT/Runtimes/NET/BepInEx.NET.Framework.Launcher/BepInEx.NET.Framework.Launcher.csproj"
+        framework="net40"
+        out_dir="$BEPINEX_ROOT/bin/NET.Framework/net40"
+    elif [ "$entrypoint" = "Salt.exe" ]; then
         launcher_proj="$BEPINEX_ROOT/Runtimes/NET/BepInEx.NET.Framework.Launcher.x86/BepInEx.NET.Framework.Launcher.x86.csproj"
         framework="net45"
         out_dir="$BEPINEX_ROOT/bin/NET.Framework-x86/net45"
@@ -548,6 +552,66 @@ write_bepinex_info() {
                 ;;
         esac
     } >"$stage/README.txt"
+}
+
+write_bepinex_fna_info() {
+    local stage=$1 archive_name=$2 entrypoint=$3
+    local bep_version bep_commit
+
+    bep_version="$(xml_value "$BEPINEX_ROOT/Directory.Build.props" VersionPrefix)"
+    bep_commit="$(git -C "$BEPINEX_ROOT" rev-parse --short HEAD 2>/dev/null || true)"
+
+    {
+        echo "$archive_name"
+        echo "Built: $(date -Iseconds)"
+        echo "Entrypoint: $entrypoint"
+        printf 'BepInEx: %s' "${bep_version:-unknown}"
+        [ -n "$bep_commit" ] && printf ' (%s)' "$bep_commit"
+        echo
+        echo "Launcher: x64 net40 (FNA build)"
+        echo "Contains BepInEx only. Place mods in BepInEx/plugins."
+        echo "The FNA build is x64 and targets .NET Framework 4.0."
+        echo
+        echo "Install:"
+        echo "  1. Extract this archive into the game folder."
+        echo "  2. Rename Salt.exe to Salt1.exe."
+        echo "  3. Rename BepInEx.NET.Framework.Launcher.exe to Salt.exe."
+        echo "  4. Launch the game through Steam."
+        echo ""
+        echo "BepInEx is configured for Salt1.exe."
+        echo
+        echo "This package is for the fna-win32 beta branch. The latest Windows build uses Sanctuary BepInEx."
+    } >"$stage/README.txt"
+}
+
+package_bepinex_fna() {
+    local archive_name=$1
+    local entrypoint=$2
+    local stage="$BUILD_DIR/bepinex-fna-stage"
+    local output="$DIST_DIR/$archive_name.zip"
+
+    need_command dotnet
+    need_command zip
+
+    [ -d "$BEPINEX_ROOT" ] || die "missing BepInEx repo: $BEPINEX_ROOT"
+
+    mkdir -p "$DIST_DIR" "$BUILD_DIR"
+    rm -rf "$stage"
+    mkdir -p "$stage/BepInEx/plugins"
+
+    log "Packaging $archive_name"
+    stage_bepinex "$stage" "$entrypoint" false fna
+    cat >"$stage/BepInEx.NET.Framework.Launcher.exe.config" <<'EOF'
+<?xml version="1.0" encoding="utf-8"?>
+<configuration>
+  <startup>
+    <supportedRuntime version="v4.0" sku=".NETFramework,Version=v4.0" />
+  </startup>
+</configuration>
+EOF
+    write_bepinex_fna_info "$stage" "$archive_name" "$entrypoint"
+    zip_stage "$stage" "$output"
+    log "Wrote $output"
 }
 
 package_bepinex_only() {
