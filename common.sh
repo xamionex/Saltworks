@@ -6,6 +6,7 @@ PROJECTS_ROOT="${SALTWORKS_PROJECTS_ROOT:-$(dirname "$SALTWORKS_ROOT")}"
 SAS1_ROOT="${SAS1_ROOT:-$PROJECTS_ROOT/SaltAndSanctuary}"
 SAS2_ROOT="${SAS2_ROOT:-$PROJECTS_ROOT/SaltAndSacrifice}"
 BEPINEX_ROOT="${BEPINEX_ROOT:-$SAS2_ROOT/SaltedBepInEx}"
+RESALINATED_ROOT="${RESALINATED_ROOT:-$SAS2_ROOT/sas-resalinated}"
 DIST_DIR="${DIST_DIR:-$SALTWORKS_ROOT/dist}"
 BUILD_DIR="${BUILD_DIR:-$SALTWORKS_ROOT/build}"
 CACHE_DIR="${SALTWORKS_CACHE_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/saltworks}"
@@ -145,33 +146,6 @@ latest_release_tag() {
     printf '%s\n' "$tag"
 }
 
-asset_exists() {
-    curl -fsIL --retry 2 --connect-timeout 10 "$1" >/dev/null 2>&1
-}
-
-pick_tool_asset() {
-    local repo=$1 tag=$2 tool=$3 platform=$4 edition=$5
-    local candidate
-    local -a candidates=(
-        "${edition}-${tool}-${platform}.zip"
-        "sas-${tool}-${platform}.zip"
-    )
-
-    case "$edition" in
-        sas1) candidates+=("sas2-${tool}-${platform}.zip") ;;
-        sas2) candidates+=("sas1-${tool}-${platform}.zip") ;;
-    esac
-
-    for candidate in "${candidates[@]}"; do
-        if asset_exists "https://github.com/$repo/releases/download/$tag/$candidate"; then
-            printf '%s\n' "$candidate"
-            return 0
-        fi
-    done
-
-    return 1
-}
-
 download_tool_asset() {
     local repo=$1 tag=$2 asset=$3 platform=$4 dest=$5
     local bin_base="${asset%-${platform}.zip}"
@@ -206,21 +180,18 @@ download_tool_asset() {
 }
 
 stage_tool() {
-    local repo=$1 tool=$2 edition=$3 tool_dir=$4 stage=$5
-    local tag asset platform dest bin_base
+    local repo=$1 tool=$2 tool_dir=$3 stage=$4
+    local tag asset platform dest
 
     tag="$(latest_release_tag "$repo")"
     for platform in linux windows; do
-        if ! asset="$(pick_tool_asset "$repo" "$tag" "$tool" "$platform" "$edition")"; then
-            die "release $tag for $repo has no $platform asset for $edition"
-        fi
-        bin_base="${asset%-${platform}.zip}"
+        asset="$tool-$platform.zip"
         dest="$stage/Tools/$tool_dir/$platform"
         download_tool_asset "$repo" "$tag" "$asset" "$platform" "$dest"
     done
 
     TOOL_LAST_TAG="$tag"
-    TOOL_LAST_BIN="$bin_base"
+    TOOL_LAST_BIN="$tool"
 }
 
 write_tools_readme() {
@@ -245,24 +216,23 @@ write_tools_readme() {
         lines+=("  Windows: Tools/Resalinated/windows/$TOOL_RESALTER_BIN.exe")
     fi
     lines+=("")
-    lines+=("Both tools can open saves for either game. The edition only decides which game opens first.")
-    lines+=("If the release did not provide the matching edition, the bundled binary starts on the other game; use the game folder picker to switch.")
+    lines+=("Both tools work with Salt and Sanctuary and Salt and Sacrifice.")
     lines+=("")
 
     printf '%s\n' "${lines[@]}" >"$stage/Tools/README.txt"
 }
 
 stage_tools() {
-    local edition=$1 stage=$2
+    local stage=$1
     local save_tag save_bin resalter_tag resalter_bin
 
     mkdir -p "$stage/Tools"
 
-    stage_tool "$TOOL_SAVE_REPO" "save-editor" "$edition" "SaveEditor" "$stage"
+    stage_tool "$TOOL_SAVE_REPO" "salty-save-editor" "SaveEditor" "$stage"
     save_tag="$TOOL_LAST_TAG"
     save_bin="$TOOL_LAST_BIN"
 
-    stage_tool "$TOOL_RESALTER_REPO" "resalinated" "$edition" "Resalinated" "$stage"
+    stage_tool "$TOOL_RESALTER_REPO" "resalinated" "Resalinated" "$stage"
     resalter_tag="$TOOL_LAST_TAG"
     resalter_bin="$TOOL_LAST_BIN"
 
@@ -379,6 +349,16 @@ stage_mod() {
     esac
 }
 
+# The Resalter mods moved into the Resalinated repo, which has them built in mods/dist. Their old repos are outdated.
+stage_resalter() {
+    local name=$1 stage=$2
+    local dll="$RESALINATED_ROOT/mods/dist/amione.$name.dll"
+
+    [ -f "$dll" ] || die "missing $name: $dll"
+    mkdir -p "$stage/BepInEx/plugins/$name"
+    cp "$dll" "$stage/BepInEx/plugins/$name/"
+}
+
 write_package_info() {
     local stage=$1 archive_name=$2 entrypoint=$3 platform=${4:-}
     shift 4
@@ -434,7 +414,7 @@ write_package_info() {
                 echo "Launch (Linux): ./run_bepinex.sh"
                 echo "Steam launch option (Linux): ./run_bepinex.sh %command%"
                 echo ""
-                echo "Linux: uses the Mono runtime embedded in the game's Salt executable."
+                echo "Linux: uses the Mono runtime embedded in the game's native executable."
                 echo "System Mono is not required. Set BEPINEX_FORCE_MONO=1 to force it."
                 ;;
             Salt1.exe)
@@ -518,7 +498,7 @@ write_bepinex_info() {
                 echo "Launch (Linux): ./run_bepinex.sh"
                 echo "Steam launch option (Linux): ./run_bepinex.sh %command%"
                 echo ""
-                echo "Linux: uses the Mono runtime embedded in the game's Salt executable."
+                echo "Linux: uses the Mono runtime embedded in the game's native executable."
                 echo "System Mono is not required. Set BEPINEX_FORCE_MONO=1 to force it."
                 ;;
             Salt1.exe)
@@ -677,8 +657,7 @@ package_game() {
     local root=$3
     local entrypoint=$4
     local include_run_script=$5
-    local tool_edition=$6
-    local output=${7:-}
+    local output=${6:-}
     local stage="$BUILD_DIR/stage"
     local -a mod_names=()
 
@@ -709,13 +688,14 @@ package_game() {
     if [ "$prefix" = "SaS1" ]; then
         stage_fna_compat "$stage"
     fi
-    stage_tools "$tool_edition" "$stage"
+    stage_tools "$stage"
 
     local dir name proj i
     local -a mod_projs=() mod_specs=()
     for dir in "$root"/"$prefix"*/; do
         [ -d "$dir" ] || continue
         name="$(basename "$dir")"
+        [ "$name" != "${prefix}Resalter" ] || continue
         proj="$(find "$dir" -maxdepth 2 -name "$name.csproj" -print -quit)"
         [ -n "$proj" ] || continue
 
@@ -731,6 +711,8 @@ package_game() {
     for i in "${!mod_names[@]}"; do
         stage_mod "${mod_names[$i]}" "$root/${mod_names[$i]}" "${mod_projs[$i]}" "$stage"
     done
+    stage_resalter "${prefix}Resalter" "$stage"
+    mod_names+=("${prefix}Resalter")
 
     local linux_stage="$BUILD_DIR/stage-linux"
     local windows_stage="$BUILD_DIR/stage-windows"

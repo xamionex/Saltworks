@@ -42,16 +42,18 @@ The scripts use the folder layout next to this repo:
       SaltAndSanctuary/SaS1*/
       SaltAndSacrifice/SaS2*/
       SaltAndSacrifice/SaltedBepInEx/
+      SaltAndSacrifice/sas-resalinated/
       Saltworks/
 
 Every `SaS1*/SaS1*.csproj` or `SaS2*/SaS2*.csproj` project is built in Release and its main plugin DLL is copied into the zip. \
 A project whose csproj sits one level down, such as `SaS2Explorer/src/SaS2Explorer.csproj`, is also found. \
-`Mono.CSharp.dll` is included for the Explorer mods.
+`Mono.CSharp.dll` is included for the Explorer mods. \
+The Resalter mods are not built, they are copied from `mods/dist` of `sas-resalinated`.
 
 Both packages use the net45 launcher: x86 for SaS1 and x64 for SaS2. Both games target .NET Framework 4.5. The SaS1 packages also include `SaS1FnaCompat`, the FNA compatibility facade and preloader patcher for the latest Windows MonoGame build. The separate `BepInEx FNA Version.zip` is for the `fna-win32` beta branch: x64 .NET Framework 4.0 and no `SaS1FnaCompat`.
 
 The save editor and Resalinated are downloaded from their newest published GitHub release, including pre-releases, or from the latest stable release when `--stable` is passed. \
-The downloader prefers the matching `sas1` or `sas2` asset, then the generic `sas-*` asset, then the other edition. \
+Both are one program for both games, `salty-save-editor-<platform>.zip` and `resalinated-<platform>.zip`. \
 Linux and Windows binaries are extracted under `Tools/`. \
 Downloads are cached in `${XDG_CACHE_HOME:-~/.cache}/saltworks/tools/` by release tag. \
 Each platform archive carries only its own tools; the SaS1 Windows archive also omits `run_bepinex.sh`.
@@ -76,7 +78,7 @@ The zip layout matches a game folder:
 The packaged `BepInEx/config/BepInEx.cfg` is copied from `BepInExDefault.cfg` at the repo root. Only the `Assembly` line is replaced. \
 The template disables the console. The line becomes `Assembly = Salt.exe` for the SaS1 Linux archive, `Assembly = Salt1.exe` for the SaS1 Windows archive, and `Assembly = ProjectMage1.exe` for both SaS2 archives.
 
-The SaS1 Linux archive includes `run_bepinex.sh`. On native Linux it copies the Mono runtime host from the game's own `Salt` executable, so system Mono is not required. \
+The SaS1 Linux archive includes `run_bepinex.sh`. On native Linux it copies the Mono runtime host from the game's own native executable, so system Mono is not required. \
 If that host cannot be prepared, the script falls back to system Mono and prints install hints when Mono is missing. \
 The SaS1 Windows archive and both SaS2 archives omit the script.
 
@@ -102,6 +104,7 @@ Environment variables:
 - `SAS1_ROOT`: Salt and Sanctuary mod root
 - `SAS2_ROOT`: Salt and Sacrifice mod root
 - `BEPINEX_ROOT`: SaltedBepInEx checkout
+- `RESALINATED_ROOT`: sas-resalinated checkout
 - `DIST_DIR`: output folder
 - `BUILD_DIR`: staging and log folder, removed by `saltworks.sh` on success
 - `SALTWORKS_CACHE_DIR`: tool download cache, default `${XDG_CACHE_HOME:-~/.cache}/saltworks`
@@ -117,7 +120,7 @@ The platform archives are derived by adding ` Linux` and ` Windows` before `.zip
 
 For SaS1 on Linux, extract the zip into the game folder and run `./run_bepinex.sh`. \
 You can also set the Steam launch option to `./run_bepinex.sh %command%`. \
-The script creates `BepInExLauncher` from the game's `Salt` binary and a matching `BepInExLauncher.exe`. \
+The script creates `BepInExLauncher` from the game's native executable and a matching `BepInExLauncher.exe`. \
 It uses the Mono runtime embedded in the game. \
 Set `BEPINEX_FORCE_MONO=1` to force system Mono.
 
@@ -152,6 +155,6 @@ For SaS2, both Linux and Windows use the rename flow:
 The mods are already installed under `BepInEx/plugins`, and BepInEx is configured for `ProjectMage1.exe`.
 
 The bundled tools are optional. Their exact binaries are listed in `Tools/README.txt`. \
-The edition only decides which game opens first; either edition can switch to the other game in the folder picker.
+Both work with either game.
 
 Remove old `BepInEx/plugins/<Mod>` folders if you are replacing an existing install and a mod no longer ships the same files.
