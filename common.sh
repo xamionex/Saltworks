@@ -148,7 +148,7 @@ latest_release_tag() {
 
 download_tool_asset() {
     local repo=$1 tag=$2 asset=$3 platform=$4 dest=$5
-    local bin_base="${asset%-${platform}.zip}"
+    local bin_base="${asset%-${platform}-github.zip}"
     local cache_dir="$CACHE_DIR/tools/$repo/$tag"
     local cache="$cache_dir/$asset"
     local url="https://github.com/$repo/releases/download/$tag/$asset"
@@ -185,7 +185,7 @@ stage_tool() {
 
     tag="$(latest_release_tag "$repo")"
     for platform in linux windows; do
-        asset="$tool-$platform.zip"
+        asset="$tool-$platform-github.zip"
         dest="$stage/Tools/$tool_dir/$platform"
         download_tool_asset "$repo" "$tag" "$asset" "$platform" "$dest"
     done

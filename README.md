@@ -53,7 +53,7 @@ The Resalter mods are not built, they are copied from `mods/dist` of `sas-resali
 Both packages use the net45 launcher: x86 for SaS1 and x64 for SaS2. Both games target .NET Framework 4.5. The SaS1 packages also include `SaS1FnaCompat`, the FNA compatibility facade and preloader patcher for the latest Windows MonoGame build. The separate `BepInEx FNA Version.zip` is for the `fna-win32` beta branch: x64 .NET Framework 4.0 and no `SaS1FnaCompat`.
 
 The save editor and Resalinated are downloaded from their newest published GitHub release, including pre-releases, or from the latest stable release when `--stable` is passed. \
-Both are one program for both games, `salty-save-editor-<platform>.zip` and `resalinated-<platform>.zip`. \
+Both are one program for both games, `salty-save-editor-<platform>-github.zip` and `resalinated-<platform>-github.zip`. Those can update themselves, the `-nexus` files can not. \
 Linux and Windows binaries are extracted under `Tools/`. \
 Downloads are cached in `${XDG_CACHE_HOME:-~/.cache}/saltworks/tools/` by release tag. \
 Each platform archive carries only its own tools; the SaS1 Windows archive also omits `run_bepinex.sh`.
